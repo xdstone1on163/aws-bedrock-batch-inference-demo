@@ -7,6 +7,7 @@ import pandas as pd
 from datetime import datetime
 from config import TEXT_MODELS, IMAGE_MODELS, VIDEO_MODELS, current_job_info
 from state_manager import save_job_state, load_job_state, create_batch_manager
+from security_utils import InputValidator
 
 
 def preview_files(input_bucket: str, input_prefix: str, aws_region: str) -> tuple:
@@ -15,15 +16,28 @@ def preview_files(input_bucket: str, input_prefix: str, aws_region: str) -> tupl
         if not input_bucket:
             return None, "❌ 请输入Bucket名称"
         
+        # Validate S3 bucket name
+        is_valid, error_msg = InputValidator.validate_s3_bucket_name(input_bucket)
+        if not is_valid:
+            return None, f"❌ 无效的Bucket名称: {error_msg}"
+        
+        # Sanitize S3 prefix
+        sanitized_prefix, warning = InputValidator.sanitize_s3_prefix(input_prefix)
+        if warning:
+            print(f"⚠️ S3前缀安全警告: {warning}")
+        
         manager = create_batch_manager(bedrock_region=aws_region, s3_region=aws_region)
-        files = manager.list_input_files(input_bucket, input_prefix)
+        files = manager.list_input_files(input_bucket, sanitized_prefix)
         
         if not files:
-            return None, f"⚠️ 在 {input_bucket}/{input_prefix} 中未找到任何文件"
+            return None, f"⚠️ 在 {input_bucket}/{sanitized_prefix} 中未找到任何文件"
         
         # 转换为DataFrame用于显示
         df = pd.DataFrame(files)
         message = f"✅ 找到 {len(files)} 个文件"
+        
+        if warning:
+            message += f"\n⚠️ 注意: {warning}"
         
         return df, message
         
@@ -42,6 +56,21 @@ def validate_configuration(
     try:
         if not all([input_bucket, output_bucket, role_arn]):
             return "❌ 请填写所有必填配置项"
+        
+        # Validate Role ARN
+        is_valid, error_msg = InputValidator.validate_role_arn(role_arn)
+        if not is_valid:
+            return f"❌ {error_msg}"
+        
+        # Validate input bucket name
+        is_valid, error_msg = InputValidator.validate_s3_bucket_name(input_bucket)
+        if not is_valid:
+            return f"❌ 无效的输入Bucket名称: {error_msg}"
+        
+        # Validate output bucket name
+        is_valid, error_msg = InputValidator.validate_s3_bucket_name(output_bucket)
+        if not is_valid:
+            return f"❌ 无效的输出Bucket名称: {error_msg}"
         
         # 获取model_id（如果提供了model_name）
         model_id = None
@@ -138,6 +167,63 @@ def start_batch_job(
                 gr.update(visible=False),
                 ""
             )
+        
+        # Security validation: Role ARN
+        is_valid, error_msg = InputValidator.validate_role_arn(role_arn)
+        if not is_valid:
+            return (
+                f"❌ {error_msg}",
+                None,
+                gr.update(visible=False),
+                gr.update(visible=False),
+                ""
+            )
+        
+        # Security validation: Output bucket
+        is_valid, error_msg = InputValidator.validate_s3_bucket_name(output_bucket)
+        if not is_valid:
+            return (
+                f"❌ 无效的输出Bucket名称: {error_msg}",
+                None,
+                gr.update(visible=False),
+                gr.update(visible=False),
+                ""
+            )
+        
+        # Security validation: Input bucket (if not using JSONL)
+        if not use_jsonl and input_bucket:
+            is_valid, error_msg = InputValidator.validate_s3_bucket_name(input_bucket)
+            if not is_valid:
+                return (
+                    f"❌ 无效的输入Bucket名称: {error_msg}",
+                    None,
+                    gr.update(visible=False),
+                    gr.update(visible=False),
+                    ""
+                )
+        
+        # Security validation: JSONL S3 URI (if using JSONL mode)
+        if use_jsonl and jsonl_s3_uri:
+            is_valid, error_msg = InputValidator.validate_s3_uri(jsonl_s3_uri)
+            if not is_valid:
+                return (
+                    f"❌ {error_msg}",
+                    None,
+                    gr.update(visible=False),
+                    gr.update(visible=False),
+                    ""
+                )
+        
+        # Sanitize S3 prefixes
+        if input_prefix:
+            input_prefix, warning = InputValidator.sanitize_s3_prefix(input_prefix)
+            if warning:
+                log_callback('security', 0, 0, f'⚠️ 输入前缀安全处理: {warning}')
+        
+        if output_prefix:
+            output_prefix, warning = InputValidator.sanitize_s3_prefix(output_prefix)
+            if warning:
+                log_callback('security', 0, 0, f'⚠️ 输出前缀安全处理: {warning}')
         
         model_id = TEXT_MODELS.get(model_name)
         if not model_id:
@@ -320,6 +406,63 @@ def start_image_batch_job(
                 gr.update(visible=False),
                 ""
             )
+        
+        # Security validation: Role ARN
+        is_valid, error_msg = InputValidator.validate_role_arn(role_arn)
+        if not is_valid:
+            return (
+                f"❌ {error_msg}",
+                None,
+                gr.update(visible=False),
+                gr.update(visible=False),
+                ""
+            )
+        
+        # Security validation: Output bucket
+        is_valid, error_msg = InputValidator.validate_s3_bucket_name(output_bucket)
+        if not is_valid:
+            return (
+                f"❌ 无效的输出Bucket名称: {error_msg}",
+                None,
+                gr.update(visible=False),
+                gr.update(visible=False),
+                ""
+            )
+        
+        # Security validation: Input bucket (if not using JSONL)
+        if not use_jsonl and input_bucket:
+            is_valid, error_msg = InputValidator.validate_s3_bucket_name(input_bucket)
+            if not is_valid:
+                return (
+                    f"❌ 无效的输入Bucket名称: {error_msg}",
+                    None,
+                    gr.update(visible=False),
+                    gr.update(visible=False),
+                    ""
+                )
+        
+        # Security validation: JSONL S3 URI (if using JSONL mode)
+        if use_jsonl and jsonl_s3_uri:
+            is_valid, error_msg = InputValidator.validate_s3_uri(jsonl_s3_uri)
+            if not is_valid:
+                return (
+                    f"❌ {error_msg}",
+                    None,
+                    gr.update(visible=False),
+                    gr.update(visible=False),
+                    ""
+                )
+        
+        # Sanitize S3 prefixes
+        if input_prefix:
+            input_prefix, warning = InputValidator.sanitize_s3_prefix(input_prefix)
+            if warning:
+                log_callback('security', 0, 0, f'⚠️ 输入前缀安全处理: {warning}')
+        
+        if output_prefix:
+            output_prefix, warning = InputValidator.sanitize_s3_prefix(output_prefix)
+            if warning:
+                log_callback('security', 0, 0, f'⚠️ 输出前缀安全处理: {warning}')
         
         # 模式特定验证
         if use_jsonl:
@@ -690,6 +833,63 @@ def start_video_batch_job(
                 gr.update(visible=False),
                 ""
             )
+        
+        # Security validation: Role ARN
+        is_valid, error_msg = InputValidator.validate_role_arn(role_arn)
+        if not is_valid:
+            return (
+                f"❌ {error_msg}",
+                None,
+                gr.update(visible=False),
+                gr.update(visible=False),
+                ""
+            )
+        
+        # Security validation: Output bucket
+        is_valid, error_msg = InputValidator.validate_s3_bucket_name(output_bucket)
+        if not is_valid:
+            return (
+                f"❌ 无效的输出Bucket名称: {error_msg}",
+                None,
+                gr.update(visible=False),
+                gr.update(visible=False),
+                ""
+            )
+        
+        # Security validation: Input bucket (if not using JSONL)
+        if not use_jsonl and input_bucket:
+            is_valid, error_msg = InputValidator.validate_s3_bucket_name(input_bucket)
+            if not is_valid:
+                return (
+                    f"❌ 无效的输入Bucket名称: {error_msg}",
+                    None,
+                    gr.update(visible=False),
+                    gr.update(visible=False),
+                    ""
+                )
+        
+        # Security validation: JSONL S3 URI (if using JSONL mode)
+        if use_jsonl and jsonl_s3_uri:
+            is_valid, error_msg = InputValidator.validate_s3_uri(jsonl_s3_uri)
+            if not is_valid:
+                return (
+                    f"❌ {error_msg}",
+                    None,
+                    gr.update(visible=False),
+                    gr.update(visible=False),
+                    ""
+                )
+        
+        # Sanitize S3 prefixes
+        if input_prefix:
+            input_prefix, warning = InputValidator.sanitize_s3_prefix(input_prefix)
+            if warning:
+                log_callback('security', 0, 0, f'⚠️ 输入前缀安全处理: {warning}')
+        
+        if output_prefix:
+            output_prefix, warning = InputValidator.sanitize_s3_prefix(output_prefix)
+            if warning:
+                log_callback('security', 0, 0, f'⚠️ 输出前缀安全处理: {warning}')
         
         # 模式特定验证
         if use_jsonl:

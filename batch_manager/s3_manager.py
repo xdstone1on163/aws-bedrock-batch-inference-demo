@@ -31,6 +31,24 @@ class S3Manager:
         self.region = region
         logger.info(f"S3Manager初始化完成，区域: {region}")
     
+    def _validate_bucket_name(self, bucket_name: str) -> None:
+        """
+        验证S3 bucket名称（基础检查）
+        完整验证在security_utils.py中实现
+        
+        Args:
+            bucket_name: S3 bucket名称
+            
+        Raises:
+            ValueError: 如果bucket名称无效
+        """
+        if not bucket_name or not isinstance(bucket_name, str):
+            raise ValueError("Bucket name must be a non-empty string")
+        
+        # Basic length check
+        if len(bucket_name) < 3 or len(bucket_name) > 63:
+            raise ValueError("Bucket name must be between 3 and 63 characters")
+    
     def list_files(self, bucket_name: str, prefix: str) -> List[Dict]:
         """
         列出bucket中的文件（支持分页）
@@ -43,6 +61,9 @@ class S3Manager:
             文件列表
         """
         try:
+            # Validate bucket name
+            self._validate_bucket_name(bucket_name)
+            
             logger.debug(f"开始列出S3文件 - Bucket: {bucket_name}, Prefix: {prefix}")
             files = []
             continuation_token = None
@@ -117,6 +138,9 @@ class S3Manager:
             文件内容字符串
         """
         try:
+            # Validate bucket name
+            self._validate_bucket_name(bucket_name)
+            
             response = self.s3.get_object(Bucket=bucket_name, Key=file_path)
             content = response['Body'].read().decode('utf-8')
             return content
@@ -135,6 +159,9 @@ class S3Manager:
             文件二进制数据
         """
         try:
+            # Validate bucket name
+            self._validate_bucket_name(bucket_name)
+            
             response = self.s3.get_object(Bucket=bucket_name, Key=file_path)
             return response['Body'].read()
         except Exception as e:
@@ -153,6 +180,9 @@ class S3Manager:
             S3 URI
         """
         try:
+            # Validate bucket name
+            self._validate_bucket_name(bucket_name)
+            
             self.s3.upload_file(local_file, bucket_name, s3_key)
             return f"s3://{bucket_name}/{s3_key}"
         except Exception as e:
@@ -171,6 +201,9 @@ class S3Manager:
             上传后的S3文件路径列表
         """
         try:
+            # Validate bucket name
+            self._validate_bucket_name(bucket_name)
+            
             uploaded_files = []
             
             for local_file in local_files:
@@ -222,6 +255,9 @@ class S3Manager:
             是否可访问
         """
         try:
+            # Validate bucket name
+            self._validate_bucket_name(bucket_name)
+            
             self.s3.head_bucket(Bucket=bucket_name)
             return True
         except Exception:

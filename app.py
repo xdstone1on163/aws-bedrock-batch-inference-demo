@@ -7,6 +7,7 @@ from config import AWS_THEME_CONFIG, AWS_CSS
 from ui_text import create_text_batch_interface
 from ui_image import create_image_batch_interface
 from ui_video import create_video_batch_interface
+from security_utils import SecurityConfig
 
 
 def create_interface():
@@ -59,9 +60,20 @@ def create_interface():
 
 if __name__ == "__main__":
     demo = create_interface()
+    
+    # Get secure server configuration
+    host, port, warning = SecurityConfig.get_server_config()
+    
+    # Display security warning if server is exposed
+    if warning:
+        print("\n" + "=" * 80)
+        print(warning)
+        print("=" * 80 + "\n")
+    
+    # Launch with secure configuration
     demo.launch(
-        server_name="0.0.0.0",
-        server_port=7860,
+        server_name=host,
+        server_port=port,
         share=False,
         show_error=True
     )
