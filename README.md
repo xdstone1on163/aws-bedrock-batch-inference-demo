@@ -409,6 +409,70 @@ demo.launch(
 ### 成本估算
 请参考[AWS Bedrock定价](https://aws.amazon.com/bedrock/pricing/)
 
+## 🔒 安全性
+
+本应用实现了多层安全防护措施，确保安全可靠地使用AWS服务。
+
+### 🛡️ 安全特性
+
+#### 网络安全
+- **默认本地绑定**：服务器默认绑定到 `127.0.0.1`（仅本地访问）
+- **可配置暴露**：通过环境变量 `GRADIO_SERVER_HOST` 可配置网络访问
+- **安全警告**：当暴露到所有网络接口时会显示安全警告
+
+```bash
+# 默认：安全的本地访问
+python app.py
+
+# 网络访问（请谨慎使用）
+export GRADIO_SERVER_HOST="0.0.0.0"
+python app.py
+```
+
+#### 输入验证
+- **Role ARN验证**：严格验证AWS IAM角色ARN格式
+- **S3 Bucket验证**：强制执行AWS S3 bucket命名规则
+- **路径遍历防护**：S3前缀自动清理，防止路径遍历攻击
+- **S3 URI验证**：验证S3 URI格式和bucket名称
+
+#### 依赖安全
+- **版本固定**：所有依赖项固定到特定版本，防止供应链攻击
+- **定期审计**：建议定期检查依赖项的安全漏洞
+
+#### 数据保护
+- **JSON完整性验证**：状态文件读写时验证数据结构
+- **文件权限保护**：状态文件设置为仅所有者可读写（mode 0600）
+- **错误恢复**：损坏的状态文件自动备份并创建新文件
+
+### 📋 安全最佳实践
+
+详细的安全指南请参阅 [SECURITY.md](SECURITY.md)，包括：
+- AWS IAM最小权限策略示例
+- 生产环境部署检查清单
+- 安全配置指南
+- 监控和事件响应建议
+- 合规性考虑因素
+
+### 🔍 安全测试
+
+运行安全测试套件：
+```bash
+python test_security.py
+```
+
+### 📊 安全审计
+
+建议使用以下工具定期检查依赖项安全性：
+```bash
+# 使用 safety
+pip install safety
+safety check -r requirements.txt
+
+# 或使用 pip-audit
+pip install pip-audit
+pip-audit -r requirements.txt
+```
+
 ## 🐛 故障排除
 
 ### 权限错误
